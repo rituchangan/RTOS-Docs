@@ -33,6 +33,19 @@ export const navbarZh: NavbarConfig = [
     ],
   },
   {
+    text: 'USB教程',
+    children: [
+      {
+        text: 'USB 2.0 枚举深入讲解',
+        link: '/zh/USB/enumeration/',
+      },
+      {
+        text: 'USB HID 与 UAC 框架深入讲解',
+        link: '/zh/USB/hid-uac/',
+      },
+    ],
+  },
+  {
     text: `RTOS学习套件`,
     children: [
       {
