@@ -163,8 +163,9 @@ Device Descriptor (类型 0x01, 18 字节)
 
 补充易混（与上表同等重要）：
 
-- **短包结束 vs 达到 wLength 结束**：两者都能结束 Data Stage；满包整除时还可能需要 ZLP。  
-- **`SET_ADDRESS` 后 2 ms 规则**：Status 完成后新地址必须很快可用，不是“写完寄存器再慢慢初始化”。
+- **短包结束 vs 达到 `wLength` 结束**：二者都能结束 Data Stage。仅当实际发送长度 `N < wLength` 且 `N` 恰好是 MPS 整数倍时，才需要额外 **ZLP**；`N == wLength` 且满包对齐时 Host 会自己停，不必 ZLP。  
+- **`SET_ADDRESS` 后 2 ms 规则**：Status 完成后新地址必须很快可用，不是“写完寄存器再慢慢初始化”。  
+- **Reset 后 10 ms recovery**：Reset 信号结束 ≠ 立刻可发 SETUP；设备须在 10 ms 内就绪，Host 也常留出这段间隔。
 
 ---
 
@@ -260,5 +261,6 @@ FS 设备上拉 **D+**，LS 上拉 **D−**。Host 通过检测哪一根数据�
 2. 在 Device 固件里对每次 Setup 打印八字节与处理结果（STALL/长度）。  
 3. 阅读 USB 2.0 规范：Chapter 9（Device Framework）与控制传输相关章节；HID 再读 HID 1.11。  
 4. 对照你使用的 MCU UDC 手册，把本文“标准行为”映射到具体寄存器。  
+5. 枚举打通后，继续学习类协议（HID 报告 / UAC 开流等），把 `SET_CONFIGURATION` 之后的行为接上。  
 
 返回目录：[USB 枚举教程首页](./README.md)

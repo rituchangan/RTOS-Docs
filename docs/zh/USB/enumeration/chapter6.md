@@ -32,7 +32,8 @@ T+0 ms     电气: D+ 上拉，Host 检测 FS Connect
 T+100 ms   Host 去抖结束
 T+100 ms   Host Port Reset: SE0 ≈ 10~50 ms
 T+140 ms   设备进入 Default，地址=0
-T+141 ms   总线开始出现 SOF（每 1 ms）
+T+140~150  Reset recovery（设备须在 10 ms 内就绪）
+T+150 ms   总线已有 SOF（每 1 ms）；Host 发第一个 SETUP
 ```
 
 ### B. GET_DESCRIPTOR(Device)，wLength=8，地址 0

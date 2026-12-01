@@ -75,15 +75,16 @@ Host 驱动 Hub 端口进入 Reset：将 D+、D− 驱动为 **SE0** 并保持�
 
 按 USB 2.0：
 
-- Reset 驱动 SE0 的时间应 **不小于 10 ms**（规范对复位信号持续时间有下限要求）
+- Reset 驱动 SE0 的时间应 **不小于 10 ms**（规范对复位信号持续时间有下限要求，见 Chapter 7）
 - 设备在 Reset 结束后进入 **Default** 状态，地址变为 **0**，端点 FIFO/切换位等回到规定的默认条件
+- **Reset recovery（易忽略）**：Reset 信号结束后，设备必须在 **10 ms 内**准备好接受发往地址 0 的控制传输（典型即随后的 `GET_DESCRIPTOR` / `SET_ADDRESS`）。这是设备侧时限；Host 栈通常也会在 Reset 结束后留出恢复间隔再发第一个 SETUP（USB 2.0 §7.1.7.5 / §9.2.6 相关要求）
 
 ### Host 和 Device 分别做什么？
 
 | 角色 | 行为 |
 |------|------|
-| **Host** | 对端口写 Reset；延时 ≥10 ms；停止 Reset，释放总线；可选再读端口速度状态 |
-| **Device** | 检测 SE0 足够长时间后识别为 Bus Reset；复位 USB 协议引擎；地址寄存器清 0；进入 Default |
+| **Host** | 对端口写 Reset；延时 ≥10 ms；停止 Reset，释放总线；留出 recovery 后再发 SETUP；可选再读端口速度状态 |
+| **Device** | 检测 SE0 足够长时间后识别为 Bus Reset；复位 USB 协议引擎；地址寄存器清 0；进入 Default；在 10 ms 内就绪 EP0 |
 
 ### HS 附加：Chirp（仅高速）
 
@@ -219,12 +220,20 @@ USB 2.0 规定：
 4. 之后 Host 用**新地址**访问该设备；地址 0 释放给下一个未枚举设备
 5. **地址生效后的响应窗口（规范时序）**：Status 完成后，设备必须能在 **2 ms 内**接受发往新地址的报文（USB 2.0 §9.2.6.3）。Host 通常也会留出这段间隔再发下一次控制传输；固件若在 Status 回调里做了过重的工作再写地址寄存器，可能踩中这个窗口
 
-### 总线上交互（无 Data Stage）
+### 总线上交互与包结构（无 Data Stage）
 
 ```
-Setup Stage:  ADDR=0, EP=0, SETUP + DATA0(8) → ACK
-Status Stage: ADDR=0, EP=0, IN + 0-length DATA1 → ACK
-（之后设备启用地址 5）
+Setup Stage:
+  Token:  SYNC | SETUP | ADDR=0 | ENDP=0 | CRC5 | EOP
+  Data:   SYNC | DATA0 | 00 05 05 00 00 00 00 00 | CRC16 | EOP
+  Handshake: ACK（Device→Host）
+
+Status Stage:（无 Data Stage → Status 用 IN 零长度）
+  Token:  SYNC | IN | ADDR=0 | ENDP=0 | CRC5 | EOP
+  Data:   SYNC | DATA1 | (0 字节) | CRC16 | EOP
+  Handshake: ACK（Host→Device）
+
+（Status 成功完成后，设备启用地址 5；此后 Token 的 ADDR 字段变为 5）
 ```
 
 ### 设备状态与地址
@@ -234,7 +243,7 @@ Status Stage: ADDR=0, EP=0, IN + 0-length DATA1 → ACK
 | Setup 收到后、Status 前 | 仍为 Default | 仍按 0 响应 |
 | Status 成功完成后 | **Address** | **新地址** |
 
-Device 固件典型写法：先把“待设置地址”存到变量，在 Status 完成中断里再写入 UDC 地址寄存器。
+Device 固件典型写法：先把“待设置地址”存到变量，在 Status 完成中断里再写入 UDC 地址寄存器。Host 侧应在 Status 成功后至少等待设备的 **2 ms** 就绪窗口，再向下一个控制传输发往新地址。
 
 ---
 
@@ -431,6 +440,7 @@ Host 根据接口类信息绑定驱动，例如：
 5. **Reset 可随时发生**；设备必须从任意状态正确回到 Default/地址 0。
 6. **HS Chirp 失败时可能落在 FS**；描述符中 `bcdUSB`/`bMaxPacketSize0` 仍须与真实工作速度匹配。
 7. **`SET_ADDRESS` 后 2 ms 内必须能应答新地址**（USB 2.0 §9.2.6.3）；Status 完成回调里应尽快写地址寄存器，勿插入耗时操作。
-8. **标准请求的响应时限**：带 Data 的请求，设备应在规范给出的时间内开始返回数据（数量级为数百毫秒，详见 §9.2.6）；枚举路径上应把描述符放在可立即取用的存储中，避免临时拼装过久。
+8. **Reset 结束后 10 ms 内必须能应答地址 0 上的控制传输**（recovery）；上拉过早、时钟未锁都会表现为“Reset 后无 ACK”。
+9. **标准请求的响应时限**：带 Data 的请求，设备应在规范给出的时间内完成（数量级见 §9.2.6，常见讨论为数十到数百毫秒量级）；枚举路径上应把描述符放在可立即取用的存储中，避免临时拼装过久。
 
 下一章把枚举全部依赖的控制传输拆到 PID 与 Setup 字段级：[第3章 Control Transfer](./chapter3.md)

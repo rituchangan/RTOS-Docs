@@ -117,21 +117,29 @@ Host ◀─ ACK/NAK/STALL ── Device
 
 ### 短包与 ZLP（Zero-Length Packet）——枚举里极常见却易错
 
-设 `MPS = bMaxPacketSize0`，`N = min(实际可提供长度, wLength)`：
+设 `MPS = bMaxPacketSize0`，`avail` = 设备实际可提供字节数，`N = min(avail, wLength)`。按 USB 2.0 控制读（§5.5.3）语义，Host 在以下任一条件成立时结束 Data Stage：
 
-| 情况 | Data Stage 如何结束 |
-|------|---------------------|
-| 最后一包长度 **&lt; MPS**（短包） | Host 认为传输结束，进入 Status |
-| 最后一包长度 **恰好 = MPS**，且已送满 N | 若 N 是 MPS 的整数倍，设备常需再发一个 **ZLP（0 字节 DATA）** 作为结束标志；是否必须取决于 Host 是否还在继续 IN，以及栈对“精确满包”的处理 |
-| 已送字节数达到 `wLength` | Host 侧以 `wLength` 为上限结束 Data；即使没有短包也可能直接进 Status（**Host 行为**） |
+1. 已收到 **恰好 `wLength` 字节**；或  
+2. 收到一个 **短包**（长度 &lt; MPS，含 **ZLP**）
+
+据此推导设备侧规则：
+
+| 情况 | 是否需要 ZLP | Data Stage 如何结束 |
+|------|--------------|---------------------|
+| `N` 不是 MPS 的整数倍（最后一包短包） | **不需要** | 短包本身表示结束 |
+| `N == wLength` 且 `N` 是 MPS 整数倍（含 `N==MPS`） | **不需要** | Host 数满 `wLength` 即停，直接进 Status |
+| `N < wLength` 且 `N` 是 MPS 整数倍（数据比 Host 想要的少，但又刚好满包对齐） | **需要 ZLP** | 用 0 字节 DATA 包标明“没有更多数据” |
 
 实务建议（Device 固件）：
 
-1. 发送长度始终取 `min(avail, wLength)`  
-2. 按 MPS 拆包；若 `min(avail,wLength)` 恰好整除 MPS，且 Host 可能继续 IN，准备好 **ZLP**（许多 UDC 提供“发零长度包”寄存器位）  
-3. 枚举阶段最常见：`wLength=18`、`MPS=8` → `8+8+2`，最后一包是短包，**不需要** ZLP；`wLength=8`、`MPS=8` → 一包满包且达到 wLength，Host 通常直接结束  
+1. 发送长度始终取 `N = min(avail, wLength)`，按 MPS 拆包  
+2. 仅当 `N > 0 && N < wLength && (N % MPS == 0)` 时，在最后一满包后再准备 **ZLP**（许多 UDC 有“发零长度包”位）  
+3. 枚举常见例子：  
+   - `wLength=18`、`MPS=8`、`avail=18` → `8+8+2`，末包短包，无 ZLP  
+   - `wLength=8`、`MPS=8`、`avail≥8` → 一满包且达到 `wLength`，Host 直接结束，无 ZLP  
+   - `wLength=64`、`MPS=8`、`avail=16` → `8+8` 后仍 `< wLength`，必须再发 ZLP  
 
-> **标准语义**：短包表示“数据结束”；Host 用 `wLength` 限制上限。ZLP 的具体触发条件在不同 Host 栈上略有差异，属实现细节——固件应对“满包后再来一次 IN”的情况能回 ZLP 或 NAK 直至 ZLP，避免 Host 超时。
+> **标准 vs 实现**：上表按 USB 2.0 控制传输结束条件归纳。个别 Host 栈在边界情况下仍可能多发一次 IN——固件对“预期外的额外 IN”应能回 ZLP 或短暂 NAK 后回 ZLP，避免 Host 超时。
 
 ---
 
@@ -298,22 +306,35 @@ Host 期望在 Data Stage 传输的字节数。
 
 ### 3.8.4 GET_STATUS
 
-设备状态（2 字节）：
+设备状态（Recipient=Device，返回 2 字节，USB 2.0 §9.4.5）：
 
 ```text
 80 00 00 00 00 00 02 00
 ```
 
-返回示例：`01 00` → bit0=Self Powered，bit1=Remote Wakeup 等（按规范位定义）。
+| 位 | 含义（设备） |
+|----|----------------|
+| D0 | Self Powered（1=自供电） |
+| D1 | Remote Wakeup（1=使能远程唤醒） |
+| 其余 | 保留为 0 |
 
-端点状态：
+返回示例：`01 00` → 自供电、未使能远程唤醒。
+
+接口状态（Recipient=Interface）：规范要求返回 `00 00`（保留）。
+
+端点状态（Recipient=Endpoint）：
 
 ```text
 82 00 00 00 00 81 02 00
                └─ wIndex = EP1 IN (0x81)
 ```
 
-返回 `01 00` 表示该端点 Halt（Stall）中。
+| 位 | 含义（端点） |
+|----|----------------|
+| D0 | Halt（1=该端点处于 Stall/Halt） |
+| 其余 | 保留为 0 |
+
+返回 `01 00` 表示该端点 Halt 中。Host 常用 `CLEAR_FEATURE(ENDPOINT_HALT)` 清除。
 
 ### 3.8.5 CLEAR_FEATURE
 

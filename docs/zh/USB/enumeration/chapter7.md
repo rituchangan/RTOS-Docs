@@ -45,6 +45,7 @@
 ### 可能原因
 
 - Reset 期间或结束后设备时钟未就绪
+- 未满足 **Reset recovery 10 ms**：Reset 刚结束 EP0 尚未打开
 - UDC 未正确处理 Reset 中断，地址/端点状态错误
 - 上拉过早，Host Reset 时固件还在跑 bootloader 未初始化 USB
 - HS Chirp 异常导致速度状态不一致（HS 设备）
@@ -52,8 +53,8 @@
 
 ### 排查思路
 
-1. 确认 Reset 后是否进入 Default、地址寄存器为 0  
-2. 用分析仪看 Reset 后第一次 SETUP 是否出现，设备有无 ACK  
+1. 确认 Reset 后是否进入 Default、地址寄存器为 0，且 EP0 已按 `bMaxPacketSize0` 打开  
+2. 用分析仪量 Reset 结束 → 首个 SETUP 的间隔，并对 SETUP 看设备有无 ACK  
 3. 推迟上拉：先完成 UDC 初始化再 Connect  
 
 ### 抓包分析

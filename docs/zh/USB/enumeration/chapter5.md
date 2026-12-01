@@ -101,8 +101,9 @@ int host_enumerate(port_t *port)
     wait_port_connect(port);
     delay_ms(100);
 
-    /* 2. Bus Reset */
+    /* 2. Bus Reset + recovery（设备须在 Reset 结束后 10 ms 内就绪） */
     port_reset(port, /*se0_ms*/10);
+    delay_ms(10);         /* Host 侧常见 recovery 间隔；具体以实现为准 */
     port->dev_addr = 0;
     port->ep0_mps  = 8;   /* 先保守；读到描述符后再更新 */
 
@@ -113,15 +114,17 @@ int host_enumerate(port_t *port)
     port->ep0_mps = buf[7];
     if (!valid_ep0_mps(port->speed, port->ep0_mps)) return -1;
 
-    /* 4. 可选二次 Reset */
+    /* 4. 可选二次 Reset（Windows 等常见；非规范强制） */
     port_reset(port, 10);
+    delay_ms(10);
     port->dev_addr = 0;
 
     /* 5. SET_ADDRESS */
     addr = alloc_address();
     fill_setup(setup, 0x00, 0x05, addr, 0x0000, 0);
-    rc = ctrl_transfer(port, setup, NULL, 0); /* Status 后设备改地址 */
+    rc = ctrl_transfer(port, setup, NULL, 0); /* Status 期间仍 ADDR=0；完成后设备改地址 */
     if (rc < 0) return -1;
+    delay_ms(2);          /* USB 2.0 §9.2.6.3：新地址须在 Status 后 2 ms 内可用 */
     port->dev_addr = addr;
 
     /* 6. 完整 Device Descriptor */
@@ -268,15 +271,16 @@ void handle_get_descriptor(u16 wValue, u16 wIndex, u16 wLen)
 
     if (!data) { udc_ep0_stall(); return; }
     if (avail > wLen) avail = wLen;
-    udc_ep0_write_in(data, avail); /* 底层按 MPS 拆包，短包结束 */
+    /* 按 MPS 拆包；仅当 avail < wLen 且 avail 整除 MPS 时追加 ZLP */
+    udc_ep0_write_in(data, avail);
 }
 ```
 
 ### 与规范对齐的检查清单
 
-- [ ] Reset 后地址为 0、状态 Default  
-- [ ] `SET_ADDRESS` 在 Status **之后**生效，并在约 **2 ms** 内可响应新地址  
-- [ ] `GET_DESCRIPTOR` 返回长度 = `min(可用, wLength)`，并用短包（或必要时 ZLP）结束  
+- [ ] Reset 后地址为 0、状态 Default，并在 **10 ms recovery** 内可应答第一个 SETUP  
+- [ ] `SET_ADDRESS` 在 Status **之后**生效，并在 **2 ms** 内可响应新地址  
+- [ ] `GET_DESCRIPTOR` 返回长度 = `min(可用, wLength)`；短包结束；仅在 `N < wLength && N % MPS == 0` 时发 ZLP  
 - [ ] 未知请求 STALL  
 - [ ] `SET_CONFIGURATION` 后才使能非零 EP  
 - [ ] HID 设备实现 `bmRequestType=0x81` 的 Report Descriptor 读取  

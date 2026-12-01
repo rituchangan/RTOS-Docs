@@ -182,6 +182,10 @@ Host 据此加载 HID 驱动，而不是 MSC 驱动。
 
 假设 HID 设备：Configuration + Interface + HID Descriptor + Endpoint，`wTotalLength = 0x0022`（34 字节）时的一种典型布局：
 
+> **排列顺序（HID 实务）**：对 HID 接口，配置集合中常见顺序是  
+> `Configuration → Interface → HID Class Descriptor(s) → Endpoint Descriptor(s)`。  
+> 即类描述符紧跟在对应 Interface 之后、该接口的 Endpoint 之前。Host 解析时按 `bLength` 滑动窗口前进，不要假设“所有 Endpoint 一定紧挨 Interface”。
+
 ```text
 09 02 22 00 01 01 00 A0 32   ; Configuration (9)
 09 04 00 00 01 03 01 02 00   ; Interface   (9)
