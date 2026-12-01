@@ -1,6 +1,23 @@
 import type { SidebarConfig } from '@vuepress/theme-default'
 
 export const sidebarZh: SidebarConfig = {
+  '/zh/USB/hid-uac/': [
+    {
+      text: 'USB HID 与 UAC 框架深入讲解',
+      collapsible: true,
+      children: [
+        '/zh/USB/hid-uac/README.md',
+        '/zh/USB/hid-uac/chapter1.md',
+        '/zh/USB/hid-uac/chapter2.md',
+        '/zh/USB/hid-uac/chapter3.md',
+        '/zh/USB/hid-uac/chapter4.md',
+        '/zh/USB/hid-uac/chapter5.md',
+        '/zh/USB/hid-uac/chapter6.md',
+        '/zh/USB/hid-uac/chapter7.md',
+        '/zh/USB/hid-uac/chapter8.md',
+      ],
+    },
+  ],
   '/zh/FreeRTOS/DShanMCU-F103/': [
     {
       text: 'FreeRTOS入门与工程实践',
