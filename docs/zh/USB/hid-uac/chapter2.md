@@ -243,6 +243,19 @@ Byte2: Y
 Byte3: Wheel
 ```
 
+### 对照：Boot Keyboard 固定布局（进系统前常用）
+
+若 Interface Protocol=`0x01`（Boot Keyboard），Boot Protocol 下 Input Report **固定 8 字节**（HID 1.11 Appendix B.1）：
+
+```
+Byte0: Modifier 位图（LCtrl/LShift/…）
+Byte1: Reserved
+Byte2..7: 最多 6 个 Keycode（NKRO 有限）
+```
+
+Output Report（LED）1 字节：NumLock/CapsLock/ScrollLock 等位。  
+进 OS 后 Host 多切到 **Report Protocol**，改走完整 Report Descriptor；固件需按 `SET_PROTOCOL` 切换打包格式（见第3–4章）。
+
 ---
 
 ## 2.9 完整示例 B：自定义 Vendor HID（含 Feature + Report ID）

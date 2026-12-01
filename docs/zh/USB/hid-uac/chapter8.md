@@ -117,11 +117,11 @@ Host 按 bInterval 轮询 Interrupt IN
 |------|---------------|----------|------|
 | SET_INTERFACE | `0x01` | `0x0B` | 开/停流 |
 | SET_CUR 采样率 | `0x22` | `0x01` | Endpoint，Data=3 字节频点 |
-| GET_CUR 采样率 | `0xA2` | `0x81` | UAC1 GET_CUR；返回 3 字节 |
-| SET_CUR Mute/Volume | `0x21` | `0x01` | Feature Unit |
+| GET_CUR 采样率 | `0xA2` | `0x81` | UAC1 **GET_CUR=0x81**；返回 3 字节频点 |
+| SET_CUR Mute/Volume | `0x21` | `0x01` | Feature Unit；`wIndex` 含 Unit ID |
 | GET_CUR Mute/Volume | `0xA1` | `0x81` | Interface + Unit/Control 选择子 |
 
-> UAC 请求码与控件选择子请对照 UAC1 规范表核对；上表强调**方向与 Recipient** 的常见形态。
+> UAC1 中 `SET_CUR=0x01`、`GET_CUR=0x81`（以及 MIN/MAX/RES 等）定义在 Audio Requests 章；控件选择子与 `wValue`/`wIndex` 打包方式请对照规范表，上表强调**方向与 Recipient** 的常见形态。
 
 ---
 

@@ -128,66 +128,87 @@ HS：平均每微帧 24 字节（192/8）。
 
 ### 5.6.3 AC 类特定描述符（Header + IT + FU + OT）
 
-UAC1 AC Header：
+> 下列字节按 **UAC1** 固定布局填写，并满足：`wTotalLength` = Header + IT + FU + OT 实际总和。量产前仍建议用 USBCV / 操作系统枚举复核控件位图。
+
+**长度核对（本例）：** Header(9) + IT(12) + FU(10) + OT(9) = **40 = `0x0028`**
+
+UAC1 AC Header（`bLength = 8 + bInCollection`；1 个 AS 接口时为 9）：
 
 ```text
-0A 24 01 00 01 34 00 01 01
+09 24 01 00 01 28 00 01 01
 ```
 
-一种常见拆解（**字段宽度以 UAC1 规范为准，固件须与规范表一致**）：
+| 字节 | 字段 | 含义 |
+|------|------|------|
+| `09` | bLength | 8+1=9 |
+| `24` | bDescriptorType | CS_INTERFACE |
+| `01` | bDescriptorSubtype | HEADER |
+| `00 01` | bcdADC | 1.00 |
+| `28 00` | wTotalLength | **0x0028**（整段 AC 类描述符） |
+| `01` | bInCollection | 1 个 AS 接口 |
+| `01` | baInterfaceNr[0] | AS 接口号 = 1 |
 
-| 内容 | 含义 |
-|------|------|
-| `0A` | bLength |
-| `24` | CS_INTERFACE |
-| `01` | HEADER 子类型 |
-| `00 01` | bcdADC = 1.00 |
-| `34 00` | wTotalLength = AC 类描述符总长（含 Header） |
-| `01` | bInCollection = 1 个 AS 接口 |
-| `01` | baInterfaceNr = AS 接口号 1 |
-
-Input Terminal（USB Streaming → 进入功能）：
+Input Terminal（USB Streaming → 进入功能，12 字节）：
 
 ```text
 0C 24 02 01 01 01 00 02 03 00 00 00
 ```
 
-| 要点 | 值 |
-|------|-----|
-| bDescriptorSubtype | `02` INPUT_TERMINAL |
-| bTerminalID | `01` |
-| wTerminalType | `0x0101` USB Streaming |
-| bNrChannels | 2 |
-| wChannelConfig | 左右声道掩码（如 `0x0003`） |
+| 偏移 | 字段 | 值 | 含义 |
+|------|------|-----|------|
+| 0 | bLength | `0C` | 12 |
+| 1 | bDescriptorType | `24` | CS_INTERFACE |
+| 2 | bDescriptorSubtype | `02` | INPUT_TERMINAL |
+| 3 | bTerminalID | `01` | |
+| 4-5 | wTerminalType | `01 01` | `0x0101` USB Streaming |
+| 6 | bAssocTerminal | `00` | 无关联 |
+| 7 | bNrChannels | `02` | 2 声道 |
+| 8-9 | wChannelConfig | `03 00` | 左+右（bit0/1） |
+| 10 | iChannelNames | `00` | |
+| 11 | iTerminal | `00` | |
 
-Feature Unit（ID=2，Source=IT1）：
+Feature Unit（ID=2，Source=IT1；立体声时 `bLength=7+(2+1)×bControlSize`）：
 
 ```text
-0A 24 06 02 01 01 00 01 00 00
+0A 24 06 02 01 01 03 03 03 00
 ```
 
-| 要点 | 含义 |
-|------|------|
-| Subtype | `06` FEATURE_UNIT |
-| bUnitID | `02` |
-| bSourceID | `01` |
-| bControlSize | 1 |
-| bmaControls | 主控含 Mute/Volume 等位（具体 bit 定义见 UAC1） |
+| 字段 | 值 | 含义 |
+|------|-----|------|
+| bLength | `0A` | 10 |
+| Subtype | `06` | FEATURE_UNIT |
+| bUnitID | `02` | |
+| bSourceID | `01` | 来自 IT1 |
+| bControlSize | `01` | 每通道 1 字节控件位图 |
+| bmaControls(0) | `03` | Master：Mute(bit0)+Volume(bit1) |
+| bmaControls(1..2) | `03 03` | 左/右同样 Mute+Volume |
+| iFeature | `00` | |
 
-Output Terminal（Speaker，Source=FU2）：
+> 控件位定义以 **UAC1 Feature Unit** 表为准；上例取 Mute+Volume 以便后面演示 `SET_CUR`。
+
+Output Terminal（Speaker，Source=FU2，9 字节）：
 
 ```text
 09 24 03 03 01 03 00 02 00
 ```
 
-| 要点 | 值 |
-|------|-----|
-| Subtype | `03` OUTPUT_TERMINAL |
-| bTerminalID | `03` |
-| wTerminalType | `0x0301` Speaker |
-| bSourceID | `02` Feature Unit |
+| 字段 | 值 | 含义 |
+|------|-----|------|
+| Subtype | `03` | OUTPUT_TERMINAL |
+| bTerminalID | `03` | |
+| wTerminalType | `01 03` | `0x0301` Speaker |
+| bAssocTerminal | `00` | |
+| bSourceID | `02` | 来自 Feature Unit |
+| iTerminal | `00` | |
 
-> 上表十六进制为**教学结构示例**。量产前请按 UAC1 规范逐字段核对长度与控件位图，并用 USBCV / 操作系统枚举验证；`wTotalLength` 必须等于 AC 类描述符实际总和。
+**AC 类描述符连续十六进制（40 字节）：**
+
+```text
+09 24 01 00 01 28 00 01 01
+0C 24 02 01 01 01 00 02 03 00 00 00
+0A 24 06 02 01 01 03 03 03 00
+09 24 03 03 01 03 00 02 00
+```
 
 ### 5.6.4 AS 接口：Alt 0（零带宽）与 Alt 1（开流）
 
@@ -229,33 +250,48 @@ Type I Format Type：
 
 ### 5.6.5 Endpoint + CS Endpoint（FS）
 
-标准 Iso Endpoint：
+标准 Iso Endpoint（Audio 数据端点常用 **9** 字节形式，含 `bRefresh` / `bSynchAddress`）：
 
 ```text
 09 05 01 09 C0 00 01 00 00
 ```
 
-| 字段 | 值 | 含义 |
-|------|-----|------|
-| bEndpointAddress | `01` | EP1 OUT |
-| bmAttributes | `09` | Isochronous + **Adaptive**（bit3..2，见第6章）例值 |
-| wMaxPacketSize | `0x00C0` | **192** |
-| bInterval | `01` | FS：每帧 1 次 |
+| 偏移 | 字段 | 值 | 含义 |
+|------|------|-----|------|
+| 0 | bLength | `09` | |
+| 1 | bDescriptorType | `05` | ENDPOINT |
+| 2 | bEndpointAddress | `01` | EP1 OUT |
+| 3 | bmAttributes | `09` | Iso + **Adaptive**（bit1..0=01，bit3..2=10） |
+| 4-5 | wMaxPacketSize | `C0 00` | **192** |
+| 6 | bInterval | `01` | FS：每帧 1 次 |
+| 7 | bRefresh | `00` | 无反馈时常用 0 |
+| 8 | bSynchAddress | `00` | 无显式反馈 EP；Async 时应填反馈 EP 地址 |
 
-> Isochronous 端点描述符长度在 Audio 数据端点上常为 **9**（含 `bRefresh`/`bSynchAddress`）。若使用异步反馈，`bSynchAddress` 指向反馈端点地址。字段细节以 USB 2.0 §9.6.6 与 UAC1 为准。
+> 字段细节以 USB 2.0 §9.6.6 与 UAC1 为准。HS 下同一 48 kHz 立体声 16-bit 应将 MPS 改为微帧峰值（如 `0x0018`=24），`bInterval` 按 USB 2.0 HS Iso 编码（常为 `01`=每微帧），**不可**继续写 192。
 
 类特定 AS Endpoint：
 
 ```text
-07 25 01 01 00 00 00
+07 25 01 01 01 00 00
 ```
 
-| 要点 | 含义 |
-|------|------|
-| `25` | CS_ENDPOINT |
-| Subtype | EP_GENERAL |
-| bmAttributes | 采样率可调等控制位（如 Sampling Frequency） |
-| 锁延时等 | 见 UAC1 |
+| 字段 | 值 | 含义 |
+|------|-----|------|
+| bLength | `07` | |
+| bDescriptorType | `25` | CS_ENDPOINT |
+| bDescriptorSubtype | `01` | EP_GENERAL |
+| bmAttributes | `01` | bit0=1 → 支持 **Sampling Frequency** 控制（以便 `SET_CUR`） |
+| bLockDelayUnits / wLockDelay | `01 00 00` | 锁延时语义见 UAC1；可为 0 |
+
+### 5.6.5b 本例 AS Alt1 相关描述符连续片段（便于对照抓包）
+
+```text
+09 04 01 01 01 01 02 00 00          ; AS IF1 Alt1, 1 EP
+07 24 01 01 01 01 00                ; AS_GENERAL → IT1, PCM
+0B 24 02 01 02 02 10 01 80 BB 00    ; Type I: 2ch 16bit 48k
+09 05 01 09 C0 00 01 00 00          ; EP1 OUT Iso Adaptive MPS=192
+07 25 01 01 01 00 00                ; CS_EP: Sampling Freq capable
+```
 
 ### 5.6.6 从描述符推导帧大小
 

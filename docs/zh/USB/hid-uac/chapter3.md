@@ -139,11 +139,19 @@ Idle rate 控制 **Input Report 在数值未变时是否仍周期性上报**：
 
 ### SET_IDLE
 
+`wValue` 编码（**HID 1.11 §7.2.4**）：
+
+| 部分 | 含义 |
+|------|------|
+| 高字节 | Duration：`0`=仅变化时报告；非 0 时单位为 **4 ms** |
+| 低字节 | Report ID；`0` 表示应用于**所有** Input Report |
+
+示例：对所有 Input，Duration=125 → 125×4 ms = **500 ms** 重复上报：
+
 ```text
 21 0A 00 7D 00 00 00 00
+      └─ wValue=0x7D00 → Duration=0x7D，Report ID=0
 ```
-
-示例含义需按 `wValue` 解析：高字节=duration，低字节=Report ID（0 表示所有 Input）。具体字段以 **HID 1.11 §7.2.4** 为准。
 
 无 Data Stage。设备应保存 idle 参数；不支持时可 STALL（部分 Host 仍能工作，但兼容性下降）。
 
@@ -153,7 +161,7 @@ Idle rate 控制 **Input Report 在数值未变时是否仍周期性上报**：
 A1 02 00 00 00 00 01 00
 ```
 
-返回 1 字节 duration。
+`wValue` 低字节可指定 Report ID；返回 1 字节 Duration（仍以 §7.2.3/§7.2.4 为准）。
 
 ---
 
